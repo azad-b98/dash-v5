@@ -215,7 +215,7 @@ function syncRoleUI() {
   } else {
     if (roleBadge) roleBadge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200';
     if (roleDot) roleDot.className = 'w-1.5 h-1.5 rounded-full bg-slate-400';
-    if (roleLabel) roleLabel.textContent = 'Viewer (Read-Only)';
+    if (roleLabel) roleLabel.textContent = '(Read-Only)';
     if (adminBtn) {
       adminBtn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-2xs transition cursor-pointer';
       adminBtn.innerHTML = '<i data-lucide="lock" class="w-3.5 h-3.5"></i><span>Admin Login</span>';
@@ -470,8 +470,7 @@ function renderDashboard() {
   grid.innerHTML = visibleSites
     .map((site) => {
       const metrics = getSiteMetrics(site);
-      const topThree = (site.issues || []).slice(0, 3);
-      const remaining = Math.max(0, metrics.total - topThree.length);
+      const cardIssues = site.issues || [];
 
       return `
         <article
@@ -501,12 +500,12 @@ function renderDashboard() {
             </div>
           </div>
 
-          <!-- Up to 3 Issue & Action + Date Rows -->
+          <!-- Full Issue & Action + Date List -->
           <div class="${compact ? 'px-3 py-1.5 space-y-1' : 'px-3.5 py-2 space-y-1.5'} flex-1 min-h-0 flex flex-col justify-between">
-            <div class="space-y-1.5 min-h-0 overflow-hidden">
+            <div class="space-y-1.5 flex-1 min-h-0 overflow-y-auto thin-scroll pr-0.5">
               ${
-                topThree.length > 0
-                  ? topThree
+                cardIssues.length > 0
+                  ? cardIssues
                       .map((item) => {
                         const combinedText = item.action
                           ? `${item.issue} — ${item.action}`
@@ -545,7 +544,7 @@ function renderDashboard() {
 
             <!-- Card Footer -->
             <div class="pt-1 border-t border-slate-100 flex items-center justify-between text-[10px] font-semibold text-slate-500 shrink-0">
-              <span>${remaining > 0 ? `+${remaining} more` : `${metrics.total} ${metrics.total === 1 ? 'issue' : 'issues'}`}</span>
+              <span>${metrics.total} ${metrics.total === 1 ? 'issue' : 'issues'}</span>
               <span class="text-indigo-600 font-bold inline-flex items-center gap-0.5">
                 <span>View Details</span>
                 <i data-lucide="chevron-right" class="w-3 h-3"></i>
