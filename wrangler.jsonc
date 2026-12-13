@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "site-ops-dashboard",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-13",
+  "assets": {
+    "directory": "./public/",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dash-v5",
+      "database_id": "c24bbf19-a018-401a-b86a-9180ba579340"
+    }
+  ]
+}

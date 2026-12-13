@@ -1,0 +1,1 @@
+this web app purpose to display all the data in one screen.
