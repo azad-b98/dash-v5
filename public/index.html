@@ -9,128 +9,84 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
-<style rel="stylesheet" href="./Style.css"></style>
+  <link rel="stylesheet" href="./Style.css" />
 </head>
-<body class="bg-slate-100 text-slate-900 min-h-dvh lg:h-dvh lg:overflow-hidden flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
+<body class="bg-gradient-to-br from-slate-100 via-indigo-50/40 to-sky-50/50 text-slate-900 min-h-dvh lg:h-dvh lg:overflow-hidden flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
 
-  <!-- Compact Top Header Bar (No KPI Strip) -->
-  <header class="bg-white border-b border-slate-200 px-3 sm:px-5 py-2 shrink-0 z-20">
-    <div class="flex flex-wrap items-center justify-between gap-2">
+  <!-- Formal Colourful Top Header Bar -->
+  <header class="bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-950 text-white border-b border-indigo-800/60 px-4 sm:px-6 py-3 shrink-0 z-20 shadow-md">
+    <div class="flex flex-wrap items-center justify-between gap-3">
       <!-- Left: Brand Title & Live Status -->
-      <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-2xs">
-          <i data-lucide="layers" class="w-4 h-4"></i>
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 text-white flex items-center justify-center shrink-0 shadow-md ring-2 ring-white/15">
+          <i data-lucide="layers" class="w-5 h-5"></i>
         </div>
         <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 truncate">
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white truncate">
               Site Operations &amp; Issue Tracker
             </h1>
-            <span id="role-badge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-              <span id="role-dot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-              <span id="role-label">(Read-Only)</span>
+            <span id="role-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/10 text-indigo-100 border border-white/15 backdrop-blur-xs">
+              <span id="role-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+              <span id="role-label">Public View (Read-Only)</span>
             </span>
           </div>
-          <p class="text-[11px] text-slate-500 truncate">
+          <p class="text-[11px] text-indigo-200/90 truncate mt-0.5">
             <span id="live-date"></span>
-            <span class="mx-1 text-slate-300">•</span>
+            <span class="mx-1.5 text-indigo-400/60">•</span>
             <span id="live-time"></span>
-            <span class="mx-1 text-slate-300">•</span>
-            <span id="header-summary" class="font-medium text-slate-600">0 Sites • 0 Issues</span>
+            <span class="mx-1.5 text-indigo-400/60">•</span>
+            <span id="header-summary" class="font-semibold text-cyan-300">0 Sites • 0 Issues</span>
           </p>
         </div>
       </div>
 
-      <!-- Right: Filter Toggle, Search, Add Site (Admin), Admin Login/Logout -->
-      <div class="flex flex-wrap items-center gap-2">
-        <!-- Status / View Filter -->
-        <div id="filter-group" class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200" role="group" aria-label="Site Filter">
-          <button
-            id="filter-all-btn"
-            type="button"
-            data-filter="all"
-            class="px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer bg-white text-slate-900 shadow-2xs"
-          >
-            All
-          </button>
-          <button
-            id="filter-critical-btn"
-            type="button"
-            data-filter="critical"
-            class="px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer text-slate-600 hover:text-rose-700 inline-flex items-center gap-1.5"
-          >
-            <span class="w-2 h-2 rounded-full bg-rose-600"></span>
-            <span>Critical</span>
-          </button>
-          <button
-            id="filter-pending-btn"
-            type="button"
-            data-filter="pending"
-            class="px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer text-slate-600 hover:text-amber-700 inline-flex items-center gap-1.5"
-          >
-            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-            <span>Pending</span>
-          </button>
-        </div>
-
-        <!-- Search Input -->
-        <div class="relative">
-          <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-          <input
-            id="search-input"
-            type="search"
-            placeholder="Search site, issue, action..."
-            aria-label="Search sites, issues, and actions"
-            class="pl-8 pr-3 py-1 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-xs text-slate-800 placeholder-slate-400 w-40 sm:w-52 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition"
-          />
-        </div>
-
-        <!-- Admin-Only Add Site Button -->
+      <!-- Right: Add Site (Authenticated) & User Login/Logout -->
+      <div class="flex items-center gap-2.5">
         <button
           id="add-site-btn"
           type="button"
-          class="hidden items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition cursor-pointer"
+          class="hidden items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white text-xs font-bold shadow-sm transition cursor-pointer"
         >
           <i data-lucide="plus" class="w-3.5 h-3.5"></i>
           <span>Add Site</span>
         </button>
 
-        <!-- Admin Login / Logout Button -->
         <button
           id="admin-btn"
           type="button"
-          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-2xs transition cursor-pointer"
+          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-blue-600 hover:from-indigo-400 hover:to-blue-500 text-white text-xs font-bold shadow-sm ring-1 ring-white/20 transition cursor-pointer"
         >
-          <i data-lucide="lock" class="w-3.5 h-3.5"></i>
-          <span id="admin-btn-label">Login</span>
+          <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
+          <span id="admin-btn-label">User Login</span>
         </button>
       </div>
     </div>
   </header>
 
   <!-- Main Single-Screen Workspace -->
-  <main class="flex-1 min-h-0 w-full p-2.5 sm:p-3.5 flex flex-col">
-    <!-- Empty / Blank State Container (Shown when 0 sites or no search match) -->
+  <main class="flex-1 min-h-0 w-full p-3 sm:p-4 flex flex-col">
+    <!-- Empty State Container -->
     <section
       id="empty-state"
-      class="flex-1 bg-white rounded-xl border border-slate-200 flex flex-col items-center justify-center p-6 text-center"
+      class="flex-1 bg-white/90 backdrop-blur-xs rounded-2xl border border-indigo-100 shadow-sm flex flex-col items-center justify-center p-6 text-center"
     >
-      <div class="w-11 h-11 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center mb-3">
-        <i data-lucide="map-pin" class="w-5 h-5"></i>
+      <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-100 to-blue-100 text-indigo-600 flex items-center justify-center mb-3 shadow-2xs">
+        <i data-lucide="map-pin" class="w-6 h-6"></i>
       </div>
       <h2 id="empty-state-title" class="text-sm sm:text-base font-extrabold text-slate-900">
         No Sites Configured Yet
       </h2>
       <p id="empty-state-desc" class="text-xs text-slate-500 mt-1 max-w-md leading-relaxed">
-        The database is currently empty. Log in as Admin to add site locations and record daily issues, actions, and dates.
+        Log in with your personal account to manage your private sites, daily issues, and action plans.
       </p>
       <button
         id="empty-state-action-btn"
         type="button"
-        class="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition cursor-pointer"
+        class="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white text-xs font-bold shadow-sm transition cursor-pointer"
       >
-        <i data-lucide="lock" class="w-3.5 h-3.5"></i>
-        <span>Admin Login</span>
+        <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
+        <span>User Login</span>
       </button>
     </section>
 
@@ -138,7 +94,7 @@
     <section
       id="sites-grid"
       aria-label="Site Operations Cards"
-      class="hidden grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3 flex-1 min-h-0"
+      class="hidden grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5 flex-1 min-h-0"
     ></section>
   </main>
 
@@ -150,30 +106,30 @@
   ></div>
 
   <!-- ===================================================================== -->
-  <!-- ADMIN LOGIN MODAL                                                     -->
+  <!-- USER LOGIN MODAL                                                      -->
   <!-- ===================================================================== -->
   <div
     id="login-modal"
-    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/55 backdrop-blur-2xs p-4"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
     role="dialog"
     aria-modal="true"
     aria-labelledby="login-modal-title"
   >
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm overflow-hidden">
-      <div class="px-5 py-4 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between">
+    <div class="bg-white rounded-2xl border border-indigo-100 shadow-2xl w-full max-w-sm overflow-hidden">
+      <div class="px-5 py-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-950 text-white flex items-center justify-between">
         <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center">
+          <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-400 text-white flex items-center justify-center shadow-sm">
             <i data-lucide="shield-check" class="w-4 h-4"></i>
           </div>
           <div>
-            <h2 id="login-modal-title" class="text-sm font-extrabold text-slate-900">Admin Login</h2>
-            <p class="text-[11px] text-slate-500">Enable site &amp; issue editing</p>
+            <h2 id="login-modal-title" class="text-sm font-extrabold text-white">Workspace Login</h2>
+            <p class="text-[11px] text-indigo-200">Access your private site tracker</p>
           </div>
         </div>
         <button
           id="close-login-modal-btn"
           type="button"
-          class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition cursor-pointer"
+          class="p-1 rounded-lg text-indigo-200 hover:text-white hover:bg-white/10 transition cursor-pointer"
           aria-label="Close login modal"
         >
           <i data-lucide="x" class="w-4 h-4"></i>
@@ -182,8 +138,23 @@
 
       <form id="login-form" class="p-5 space-y-4">
         <div>
+          <label for="login-username" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+            Username
+          </label>
+          <input
+            id="login-username"
+            name="username"
+            type="text"
+            required
+            autocomplete="username"
+            placeholder="your name"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50/60 focus:bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+          />
+        </div>
+
+        <div>
           <label for="admin-password" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-            Admin Password
+            Password
           </label>
           <input
             id="admin-password"
@@ -191,11 +162,11 @@
             type="password"
             required
             autocomplete="current-password"
-            placeholder="Password"
-            class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+            placeholder="Enter password"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50/60 focus:bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
           />
           <p id="login-error" class="hidden text-xs font-semibold text-rose-600 mt-1.5">
-            Incorrect password. Please try again.
+            Invalid username or password. Please try again.
           </p>
         </div>
 
@@ -203,16 +174,16 @@
           <button
             id="cancel-login-btn"
             type="button"
-            class="px-3.5 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold transition cursor-pointer"
+            class="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold transition cursor-pointer"
           >
             Cancel
           </button>
           <button
             id="submit-login-btn"
             type="submit"
-            class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition cursor-pointer"
+            class="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white text-xs font-bold shadow-sm transition cursor-pointer"
           >
-            Unlock Admin
+            Sign In
           </button>
         </div>
       </form>
@@ -224,18 +195,18 @@
   <!-- ===================================================================== -->
   <div
     id="site-detail-modal"
-    class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/55 backdrop-blur-2xs p-3 sm:p-5"
+    class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3 sm:p-5"
     role="dialog"
     aria-modal="true"
     aria-labelledby="detail-modal-title"
   >
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden">
+    <div class="bg-white rounded-2xl border border-indigo-100 shadow-2xl w-full max-w-3xl max-h-[90dvh] flex flex-col overflow-hidden">
       <!-- Detail Header -->
-      <div class="px-5 py-4 border-b border-slate-100 bg-slate-50/80 flex items-start justify-between gap-4 shrink-0">
+      <div class="px-5 py-4 border-b border-indigo-100 bg-gradient-to-r from-slate-50 via-indigo-50/60 to-blue-50/60 flex items-start justify-between gap-4 shrink-0">
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
-            <span id="detail-site-subtitle" class="text-xs font-semibold text-slate-500"></span>
-            <span id="detail-site-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border border-slate-200 bg-white text-slate-700">
+            <span id="detail-site-subtitle" class="text-xs font-bold text-indigo-600"></span>
+            <span id="detail-site-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border border-slate-200 bg-white text-slate-700 shadow-2xs">
               <span id="detail-site-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
               <span id="detail-site-status-label">Status</span>
             </span>
@@ -243,7 +214,7 @@
           <h2 id="detail-modal-title" class="text-lg sm:text-xl font-extrabold text-slate-900 mt-1 truncate">
             Site Name
           </h2>
-          <p id="detail-site-meta" class="text-xs text-slate-600 mt-0.5"></p>
+          <p id="detail-site-meta" class="text-xs font-medium text-slate-600 mt-0.5"></p>
         </div>
 
         <button
@@ -258,23 +229,22 @@
 
       <!-- Detail Body -->
       <div class="p-5 overflow-y-auto thin-scroll space-y-4 flex-1">
-        
-        <!-- Admin Action Bar inside Site Detail Modal -->
-        <div id="detail-admin-toolbar" class="hidden flex-wrap items-center justify-between gap-2 bg-indigo-50/60 border border-indigo-100 rounded-xl px-4 py-2.5">
-          <span class="text-xs font-bold text-indigo-900">Admin Controls</span>
+        <!-- Authenticated Controls Toolbar -->
+        <div id="detail-admin-toolbar" class="hidden flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-indigo-50 to-blue-50 border border-indigo-200/70 rounded-xl px-4 py-2.5">
+          <span class="text-xs font-extrabold text-indigo-950">Workspace Controls</span>
           <div class="flex items-center gap-2">
             <button
               id="detail-edit-site-btn"
               type="button"
-              class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-semibold transition cursor-pointer"
+              class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-semibold shadow-2xs transition cursor-pointer"
             >
-              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              <i data-lucide="pencil" class="w-3.5 h-3.5 text-indigo-600"></i>
               <span>Edit Site</span>
             </button>
             <button
               id="detail-add-issue-btn"
               type="button"
-              class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs transition cursor-pointer"
+              class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white text-xs font-bold shadow-2xs transition cursor-pointer"
             >
               <i data-lucide="plus" class="w-3.5 h-3.5"></i>
               <span>Add Issue &amp; Action</span>
@@ -287,7 +257,7 @@
       </div>
 
       <!-- Detail Footer -->
-      <div class="px-5 py-3 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between shrink-0">
+      <div class="px-5 py-3 border-t border-slate-100 bg-slate-50/80 flex items-center justify-between shrink-0">
         <button
           id="detail-delete-site-btn"
           type="button"
@@ -300,7 +270,7 @@
         <button
           id="close-detail-footer-btn"
           type="button"
-          class="ml-auto px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition cursor-pointer"
+          class="ml-auto px-4 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition cursor-pointer"
         >
           Close
         </button>
@@ -309,22 +279,22 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- ADD / EDIT SITE MODAL (ADMIN ONLY)                                    -->
+  <!-- ADD / EDIT SITE MODAL (AUTHENTICATED ONLY)                            -->
   <!-- ===================================================================== -->
   <div
     id="site-modal"
-    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/55 backdrop-blur-2xs p-4"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
     role="dialog"
     aria-modal="true"
     aria-labelledby="site-modal-title"
   >
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
-      <div class="px-5 py-3.5 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between">
-        <h2 id="site-modal-title" class="text-base font-extrabold text-slate-900">Add Site</h2>
+    <div class="bg-white rounded-2xl border border-indigo-100 shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-indigo-100 bg-gradient-to-r from-indigo-50 to-blue-50 flex items-center justify-between">
+        <h2 id="site-modal-title" class="text-base font-extrabold text-indigo-950">Add Site</h2>
         <button
           id="close-site-modal-btn"
           type="button"
-          class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition cursor-pointer"
+          class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/80 transition cursor-pointer"
           aria-label="Close site form"
         >
           <i data-lucide="x" class="w-5 h-5"></i>
@@ -344,20 +314,20 @@
             type="text"
             required
             placeholder="e.g., Kajang Hub"
-            class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
           />
         </div>
 
         <div>
           <label for="site-subtitle-input" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
-            Location / Subtitle
+            Location / PIC
           </label>
           <input
             id="site-subtitle-input"
             name="subtitle"
             type="text"
-            placeholder="e.g., Selangor • Lead: Aiman"
-            class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+            placeholder="e.g., En Nazim"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
           />
         </div>
 
@@ -365,14 +335,14 @@
           <button
             id="cancel-site-form-btn"
             type="button"
-            class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold transition cursor-pointer"
+            class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold transition cursor-pointer"
           >
             Cancel
           </button>
           <button
             id="save-site-btn"
             type="submit"
-            class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition cursor-pointer"
+            class="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white text-xs font-bold shadow-2xs transition cursor-pointer"
           >
             Save Site
           </button>
@@ -382,22 +352,22 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- ADD / EDIT ISSUE & ACTION MODAL (ADMIN ONLY)                          -->
+  <!-- ADD / EDIT ISSUE & ACTION MODAL (AUTHENTICATED ONLY)                  -->
   <!-- ===================================================================== -->
   <div
     id="issue-modal"
-    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/55 backdrop-blur-2xs p-4"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
     role="dialog"
     aria-modal="true"
     aria-labelledby="issue-modal-title"
   >
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden">
-      <div class="px-5 py-3.5 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between">
-        <h2 id="issue-modal-title" class="text-base font-extrabold text-slate-900">Add Issue &amp; Action</h2>
+    <div class="bg-white rounded-2xl border border-indigo-100 shadow-2xl w-full max-w-lg overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-indigo-100 bg-gradient-to-r from-indigo-50 to-blue-50 flex items-center justify-between">
+        <h2 id="issue-modal-title" class="text-base font-extrabold text-indigo-950">Add Issue &amp; Action</h2>
         <button
           id="close-issue-modal-btn"
           type="button"
-          class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition cursor-pointer"
+          class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/80 transition cursor-pointer"
           aria-label="Close issue form"
         >
           <i data-lucide="x" class="w-5 h-5"></i>
@@ -418,7 +388,7 @@
             type="text"
             required
             placeholder="Describe site issue..."
-            class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
           />
         </div>
 
@@ -432,7 +402,7 @@
             type="text"
             required
             placeholder="Action plan or office escalation..."
-            class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
           />
         </div>
 
@@ -446,22 +416,22 @@
               name="date"
               type="date"
               required
-              class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
             />
           </div>
 
           <div>
             <label for="issue-dot-input" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1">
-              Indicator Dot
+              Priority
             </label>
             <select
               id="issue-dot-input"
               name="dot"
-              class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
             >
-              <option value="red">Red (Critical / Urgent)</option>
-              <option value="amber">Amber (Pending / Attention)</option>
-              <option value="green">Green (Resolved / On Track)</option>
+              <option value="red">Critical / Urgent</option>
+              <option value="amber">Pending / Attention</option>
+              <option value="green">Resolved / On Track</option>
             </select>
           </div>
 
@@ -472,7 +442,7 @@
             <select
               id="issue-status-input"
               name="status"
-              class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
             >
               <option value="pending">Pending</option>
               <option value="resolved">Resolved</option>
@@ -484,14 +454,14 @@
           <button
             id="cancel-issue-form-btn"
             type="button"
-            class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold transition cursor-pointer"
+            class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold transition cursor-pointer"
           >
             Cancel
           </button>
           <button
             id="save-issue-btn"
             type="submit"
-            class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition cursor-pointer"
+            class="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white text-xs font-bold shadow-2xs transition cursor-pointer"
           >
             Save Issue
           </button>

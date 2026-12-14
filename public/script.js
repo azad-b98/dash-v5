@@ -1,24 +1,21 @@
 /**
  * Multi-Site Daily Operations & Issue Tracker
- * Client logic for Cloudflare Workers + Cloudflare D1.
- * Starts blank (0 sites, 0 issues) and defaults to read-only viewer mode.
+ * Client logic for Cloudflare Workers + Cloudflare D1 (Multi-User Isolated Workspaces).
  */
 
-const ADMIN_PASSWORD_DEFAULT = 'fmv';
-const AUTH_STORAGE_KEY = 'multisite_d1_admin_token';
+const AUTH_STORAGE_KEY = 'multisite_d1_user_session';
 
 const state = {
   sites: [],
-  filter: 'all', // 'all' | 'critical' | 'pending'
-  search: '',
-  isAdmin: false,
+  isAuthenticated: false,
   token: '',
+  user: null, // { id, username, displayName }
   activeSiteId: null,
   isLoading: true,
 };
 
 document.addEventListener('DOMContentLoaded', async () => {
-  restoreAdminSession();
+  restoreUserSession();
   updateClock();
   setInterval(updateClock, 30000);
   bindEvents();
@@ -29,31 +26,42 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.addEventListener('resize', applyDesktopGridFit);
 });
 
-function restoreAdminSession() {
+function restoreUserSession() {
   try {
-    const saved = sessionStorage.getItem(AUTH_STORAGE_KEY);
-    if (saved) {
-      state.token = saved;
-      state.isAdmin = true;
+    const raw = sessionStorage.getItem(AUTH_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.token && parsed.user) {
+        state.token = parsed.token;
+        state.user = parsed.user;
+        state.isAuthenticated = true;
+      }
     }
   } catch (_err) {
     state.token = '';
-    state.isAdmin = false;
+    state.user = null;
+    state.isAuthenticated = false;
   }
 }
 
-function setAdminSession(authenticated, token = '') {
-  state.isAdmin = Boolean(authenticated);
-  state.token = state.isAdmin ? (token || 'admin-session') : '';
+function setUserSession(authenticated, token = '', user = null) {
+  state.isAuthenticated = Boolean(authenticated && token && user);
+  state.token = state.isAuthenticated ? token : '';
+  state.user = state.isAuthenticated ? user : null;
+
   try {
-    if (state.isAdmin) {
-      sessionStorage.setItem(AUTH_STORAGE_KEY, state.token);
+    if (state.isAuthenticated) {
+      sessionStorage.setItem(
+        AUTH_STORAGE_KEY,
+        JSON.stringify({ token: state.token, user: state.user })
+      );
     } else {
       sessionStorage.removeItem(AUTH_STORAGE_KEY);
     }
   } catch (_err) {
-    // Ignore sessionStorage errors in restricted contexts
+    // Ignore sessionStorage errors
   }
+
   syncRoleUI();
   renderDashboard();
   if (state.activeSiteId) {
@@ -89,29 +97,12 @@ function updateClock() {
 }
 
 function bindEvents() {
-  // Filter buttons
-  document.querySelectorAll('#filter-group button[data-filter]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.filter = btn.getAttribute('data-filter') || 'all';
-      syncFilterButtons();
-      renderDashboard();
-    });
-  });
-
-  // Search input
-  const searchInput = document.getElementById('search-input');
-  if (searchInput) {
-    searchInput.addEventListener('input', (e) => {
-      state.search = e.target.value || '';
-      renderDashboard();
-    });
-  }
-
-  // Admin button (Login / Logout)
-  document.getElementById('admin-btn')?.addEventListener('click', () => {
-    if (state.isAdmin) {
-      setAdminSession(false, '');
-      showToast('Exited Admin mode (Read-Only)');
+  // User Login / Logout button
+  document.getElementById('admin-btn')?.addEventListener('click', async () => {
+    if (state.isAuthenticated) {
+      setUserSession(false, '', null);
+      showToast('Logged out — Viewing Public Read-Only Data');
+      await fetchInitialData();
     } else {
       openLoginModal();
     }
@@ -119,16 +110,16 @@ function bindEvents() {
 
   // Empty state CTA button
   document.getElementById('empty-state-action-btn')?.addEventListener('click', () => {
-    if (state.isAdmin) {
+    if (state.isAuthenticated) {
       openSiteModal();
     } else {
       openLoginModal();
     }
   });
 
-  // Add Site button (Admin only)
+  // Add Site button (Authenticated only)
   document.getElementById('add-site-btn')?.addEventListener('click', () => {
-    if (!state.isAdmin) return openLoginModal();
+    if (!state.isAuthenticated) return openLoginModal();
     openSiteModal();
   });
 
@@ -140,14 +131,13 @@ function bindEvents() {
   // Site detail modal events
   document.getElementById('close-detail-modal-btn')?.addEventListener('click', closeSiteDetailModal);
   document.getElementById('close-detail-footer-btn')?.addEventListener('click', closeSiteDetailModal);
-  document.getElementById('detail-login-trigger-btn')?.addEventListener('click', openLoginModal);
   document.getElementById('detail-edit-site-btn')?.addEventListener('click', () => {
-    if (!state.isAdmin) return openLoginModal();
+    if (!state.isAuthenticated) return openLoginModal();
     const site = state.sites.find((s) => s.id === state.activeSiteId);
     if (site) openSiteModal(site);
   });
   document.getElementById('detail-add-issue-btn')?.addEventListener('click', () => {
-    if (!state.isAdmin) return openLoginModal();
+    if (!state.isAuthenticated) return openLoginModal();
     if (state.activeSiteId) openIssueModal(state.activeSiteId);
   });
   document.getElementById('detail-delete-site-btn')?.addEventListener('click', handleDeleteActiveSite);
@@ -163,47 +153,33 @@ function bindEvents() {
   document.getElementById('cancel-issue-form-btn')?.addEventListener('click', closeIssueModal);
 }
 
-function syncFilterButtons() {
-  document.querySelectorAll('#filter-group button[data-filter]').forEach((btn) => {
-    const f = btn.getAttribute('data-filter');
-    const isActive = f === state.filter;
-    if (isActive) {
-      if (f === 'critical') {
-        btn.className = 'px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer bg-rose-600 text-white shadow-2xs inline-flex items-center gap-1.5';
-      } else if (f === 'pending') {
-        btn.className = 'px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer bg-amber-500 text-white shadow-2xs inline-flex items-center gap-1.5';
-      } else {
-        btn.className = 'px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer bg-white text-slate-900 shadow-2xs';
-      }
-    } else {
-      btn.className = 'px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900 inline-flex items-center gap-1.5';
-    }
-  });
-}
-
 function syncRoleUI() {
   const roleBadge = document.getElementById('role-badge');
   const roleDot = document.getElementById('role-dot');
   const roleLabel = document.getElementById('role-label');
   const adminBtn = document.getElementById('admin-btn');
   const addSiteBtn = document.getElementById('add-site-btn');
-  const readonlyNotice = document.getElementById('readonly-notice');
   const detailAdminToolbar = document.getElementById('detail-admin-toolbar');
   const detailDeleteBtn = document.getElementById('detail-delete-site-btn');
 
-  if (state.isAdmin) {
-    if (roleBadge) roleBadge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
-    if (roleDot) roleDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
-    if (roleLabel) roleLabel.textContent = 'Admin (Editable)';
+  if (state.isAuthenticated && state.user) {
+    const label = state.user.displayName || state.user.username;
+    if (roleBadge) {
+      roleBadge.className =
+        'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30';
+    }
+    if (roleDot) roleDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
+    if (roleLabel) roleLabel.textContent = `${label} • Private Workspace`;
+
     if (adminBtn) {
-      adminBtn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-2xs transition cursor-pointer';
-      adminBtn.innerHTML = '<i data-lucide="unlock" class="w-3.5 h-3.5"></i><span>Admin Logout</span>';
+      adminBtn.className =
+        'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-500/90 hover:bg-rose-500 text-white text-xs font-bold shadow-sm ring-1 ring-white/20 transition cursor-pointer';
+      adminBtn.innerHTML = '<i data-lucide="log-out" class="w-3.5 h-3.5"></i><span>Logout</span>';
     }
     if (addSiteBtn) {
       addSiteBtn.classList.remove('hidden');
       addSiteBtn.classList.add('inline-flex');
     }
-    if (readonlyNotice) readonlyNotice.classList.add('hidden');
     if (detailAdminToolbar) {
       detailAdminToolbar.classList.remove('hidden');
       detailAdminToolbar.classList.add('flex');
@@ -213,18 +189,22 @@ function syncRoleUI() {
       detailDeleteBtn.classList.add('inline-flex');
     }
   } else {
-    if (roleBadge) roleBadge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200';
-    if (roleDot) roleDot.className = 'w-1.5 h-1.5 rounded-full bg-slate-400';
-    if (roleLabel) roleLabel.textContent = '(Read-Only)';
+    if (roleBadge) {
+      roleBadge.className =
+        'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/10 text-indigo-100 border border-white/15';
+    }
+    if (roleDot) roleDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
+    if (roleLabel) roleLabel.textContent = 'Public View (Read-Only)';
+
     if (adminBtn) {
-      adminBtn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-2xs transition cursor-pointer';
-      adminBtn.innerHTML = '<i data-lucide="lock" class="w-3.5 h-3.5"></i><span>Admin Login</span>';
+      adminBtn.className =
+        'inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-blue-600 hover:from-indigo-400 hover:to-blue-500 text-white text-xs font-bold shadow-sm ring-1 ring-white/20 transition cursor-pointer';
+      adminBtn.innerHTML = '<i data-lucide="log-in" class="w-3.5 h-3.5"></i><span>User Login</span>';
     }
     if (addSiteBtn) {
       addSiteBtn.classList.add('hidden');
       addSiteBtn.classList.remove('inline-flex');
     }
-    if (readonlyNotice) readonlyNotice.classList.remove('hidden');
     if (detailAdminToolbar) {
       detailAdminToolbar.classList.add('hidden');
       detailAdminToolbar.classList.remove('flex');
@@ -238,9 +218,6 @@ function syncRoleUI() {
   if (window.lucide) window.lucide.createIcons();
 }
 
-/**
- * Normalize D1 records from /api/bootstrap or /api/sites
- */
 function normalizePayload(payload) {
   const rawSites = Array.isArray(payload)
     ? payload
@@ -285,6 +262,35 @@ function getDotClass(dot) {
   return 'bg-amber-500';
 }
 
+function getCardAccentStyle(metrics) {
+  if (metrics.overallDot === 'red') {
+    return {
+      topBar: 'from-rose-600 via-red-500 to-orange-500',
+      badgeBg: 'bg-rose-50 text-rose-700 border-rose-200',
+      progressFill: 'bg-rose-500',
+    };
+  }
+  if (metrics.overallDot === 'amber') {
+    return {
+      topBar: 'from-amber-500 via-orange-400 to-yellow-400',
+      badgeBg: 'bg-amber-50 text-amber-800 border-amber-200',
+      progressFill: 'bg-amber-500',
+    };
+  }
+  if (metrics.total === 0) {
+    return {
+      topBar: 'from-indigo-500 via-blue-500 to-cyan-500',
+      badgeBg: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+      progressFill: 'bg-indigo-500',
+    };
+  }
+  return {
+    topBar: 'from-emerald-500 via-teal-500 to-cyan-500',
+    badgeBg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    progressFill: 'bg-emerald-500',
+  };
+}
+
 function getDotTitle(dot) {
   if (dot === 'red') return 'Critical / Urgent';
   if (dot === 'green') return 'Resolved / On Track';
@@ -296,26 +302,22 @@ async function fetchInitialData() {
   renderDashboard();
 
   try {
-    let res = await fetch('/api/bootstrap', {
+    const res = await fetch('/api/bootstrap', {
       method: 'GET',
       headers: getHeaders(false),
     });
 
-    if (!res.ok && res.status === 404) {
-      res = await fetch('/api/sites', {
-        method: 'GET',
-        headers: getHeaders(false),
-      });
-    }
-
     if (res.ok) {
       const data = await res.json();
       state.sites = normalizePayload(data);
+      // If token expired on server, reset session cleanly
+      if (state.isAuthenticated && !data.user) {
+        setUserSession(false, '', null);
+      }
     } else {
       state.sites = [];
     }
   } catch (_err) {
-    // Blank state when D1 Worker is not yet connected
     state.sites = [];
   } finally {
     state.isLoading = false;
@@ -331,7 +333,7 @@ function getSiteMetrics(site) {
   const hasAmber = issues.some((i) => i.dot === 'amber' && i.status !== 'resolved');
 
   let overallDot = 'green';
-  let statusText = total === 0 ? 'Empty' : 'Resolved';
+  let statusText = total === 0 ? 'On Track' : 'Resolved';
   if (hasRed) {
     overallDot = 'red';
     statusText = 'Critical';
@@ -351,34 +353,6 @@ function getSiteMetrics(site) {
     hasRed,
     hasAmber,
   };
-}
-
-function getFilteredSites() {
-  const q = state.search.trim().toLowerCase();
-
-  return state.sites.filter((site) => {
-    const metrics = getSiteMetrics(site);
-
-    if (state.filter === 'critical' && !metrics.hasRed) return false;
-    if (state.filter === 'pending' && metrics.overallDot !== 'amber' && metrics.resolved >= metrics.total) {
-      return false;
-    }
-
-    if (!q) return true;
-
-    const siteMatch =
-      (site.name || '').toLowerCase().includes(q) ||
-      (site.subtitle || '').toLowerCase().includes(q);
-
-    const issueMatch = (site.issues || []).some(
-      (item) =>
-        (item.issue || '').toLowerCase().includes(q) ||
-        (item.action || '').toLowerCase().includes(q) ||
-        (item.date || '').toLowerCase().includes(q)
-    );
-
-    return siteMatch || issueMatch;
-  });
 }
 
 function applyDesktopGridFit() {
@@ -423,37 +397,29 @@ function renderDashboard() {
     emptyState?.classList.add('flex');
     grid?.classList.add('hidden');
     grid?.classList.remove('grid');
-    if (emptyTitle) emptyTitle.textContent = 'Loading Site Data...';
+    if (emptyTitle) emptyTitle.textContent = 'Loading Site Operations...';
     if (emptyDesc) emptyDesc.textContent = 'Connecting to Cloudflare D1.';
     if (emptyBtn) emptyBtn.classList.add('hidden');
     return;
   }
 
-  const visibleSites = getFilteredSites();
-
-  if (visibleSites.length === 0) {
+  if (state.sites.length === 0) {
     emptyState?.classList.remove('hidden');
     emptyState?.classList.add('flex');
     grid?.classList.add('hidden');
     grid?.classList.remove('grid');
 
     if (emptyBtn) emptyBtn.classList.remove('hidden');
-
-    if (totalSites === 0) {
-      if (emptyTitle) emptyTitle.textContent = 'No Sites Added Yet';
-      if (emptyDesc) {
-        emptyDesc.textContent =
-          'Click Admin Login to add sites and record issues, actions, and dates.';
-      }
-      if (emptyBtn) {
-        emptyBtn.innerHTML = state.isAdmin
-          ? '<i data-lucide="plus" class="w-3.5 h-3.5"></i><span>Add First Site</span>'
-          : '<i data-lucide="lock" class="w-3.5 h-3.5"></i><span>Admin Login</span>';
-      }
-    } else {
-      if (emptyTitle) emptyTitle.textContent = 'No Matching Sites';
-      if (emptyDesc) emptyDesc.textContent = 'Try clearing your search query or switching the filter.';
-      if (emptyBtn) emptyBtn.classList.add('hidden');
+    if (emptyTitle) emptyTitle.textContent = 'No Sites Added Yet';
+    if (emptyDesc) {
+      emptyDesc.textContent = state.isAuthenticated
+        ? 'Click Add Site at the top right to create your first site entry.'
+        : 'Sign in with your username and password to manage your private sites.';
+    }
+    if (emptyBtn) {
+      emptyBtn.innerHTML = state.isAuthenticated
+        ? '<i data-lucide="plus" class="w-3.5 h-3.5"></i><span>Add First Site</span>'
+        : '<i data-lucide="log-in" class="w-3.5 h-3.5"></i><span>User Login</span>';
     }
 
     if (window.lucide) window.lucide.createIcons();
@@ -465,11 +431,12 @@ function renderDashboard() {
   grid?.classList.remove('hidden');
   grid?.classList.add('grid');
 
-  const compact = visibleSites.length > 6;
+  const compact = state.sites.length > 6;
 
-  grid.innerHTML = visibleSites
+  grid.innerHTML = state.sites
     .map((site) => {
       const metrics = getSiteMetrics(site);
+      const accent = getCardAccentStyle(metrics);
       const cardIssues = site.issues || [];
 
       return `
@@ -477,10 +444,13 @@ function renderDashboard() {
           role="button"
           tabindex="0"
           data-site-id="${escapeAttr(site.id)}"
-          class="site-card bg-white rounded-xl border border-slate-200 hover:border-slate-300 shadow-2xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between overflow-hidden min-h-0 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          class="site-card bg-white rounded-2xl border border-slate-200/90 hover:border-indigo-300 shadow-sm hover:shadow-lg transition-all cursor-pointer flex flex-col justify-between overflow-hidden min-h-0 focus:outline-none focus:ring-2 focus:ring-indigo-500"
         >
+          <!-- Formal Colourful Top Accent Bar -->
+          <div class="h-1.5 w-full bg-gradient-to-r ${accent.topBar} shrink-0"></div>
+
           <!-- Card Header -->
-          <div class="${compact ? 'px-3 pt-2 pb-1.5' : 'px-3.5 pt-2.5 pb-2'} border-b border-slate-100 shrink-0">
+          <div class="${compact ? 'px-3 pt-2 pb-1.5' : 'px-4 pt-2.5 pb-2'} border-b border-slate-100 bg-gradient-to-b from-slate-50/70 to-white shrink-0">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
                 <h2 class="${compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'} font-extrabold text-slate-900 truncate">
@@ -488,12 +458,12 @@ function renderDashboard() {
                 </h2>
                 ${
                   site.subtitle
-                    ? `<p class="text-[11px] text-slate-500 truncate mt-0.5">${escapeHtml(site.subtitle)}</p>`
+                    ? `<p class="text-[11px] font-medium text-indigo-600/90 truncate mt-0.5">${escapeHtml(site.subtitle)}</p>`
                     : ''
                 }
               </div>
 
-              <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700 shrink-0">
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-bold shrink-0 ${accent.badgeBg}">
                 <span class="w-2 h-2 rounded-full ${getDotClass(metrics.overallDot)}" title="${escapeAttr(metrics.statusText)}"></span>
                 <span>${metrics.progressPct}%</span>
               </div>
@@ -501,7 +471,7 @@ function renderDashboard() {
           </div>
 
           <!-- Full Issue & Action + Date List -->
-          <div class="${compact ? 'px-3 py-1.5 space-y-1' : 'px-3.5 py-2 space-y-1.5'} flex-1 min-h-0 flex flex-col justify-between">
+          <div class="${compact ? 'px-3 py-1.5 space-y-1' : 'px-4 py-2 space-y-1.5'} flex-1 min-h-0 flex flex-col justify-between">
             <div class="space-y-1.5 flex-1 min-h-0 overflow-y-auto thin-scroll pr-0.5">
               ${
                 cardIssues.length > 0
@@ -510,9 +480,15 @@ function renderDashboard() {
                         const combinedText = item.action
                           ? `${item.issue} — ${item.action}`
                           : item.issue;
+                        const rowBg =
+                          item.dot === 'red' && item.status !== 'resolved'
+                            ? 'bg-rose-50/60 border-rose-200/70'
+                            : item.dot === 'amber' && item.status !== 'resolved'
+                            ? 'bg-amber-50/60 border-amber-200/70'
+                            : 'bg-slate-50/80 border-slate-200/75';
                         return `
-                          <div class="rounded-lg bg-slate-50/90 border border-slate-200/75 ${
-                            compact ? 'px-2 py-1' : 'px-2.5 py-1.5'
+                          <div class="rounded-xl border ${rowBg} ${
+                            compact ? 'px-2.5 py-1' : 'px-3 py-1.5'
                           } flex items-start justify-between gap-2">
                             <div class="flex items-start gap-2 min-w-0">
                               <span
@@ -535,7 +511,7 @@ function renderDashboard() {
                       })
                       .join('')
                   : `
-                  <div class="h-full flex items-center justify-center text-xs text-slate-400 py-3">
+                  <div class="h-full flex items-center justify-center text-xs font-medium text-slate-400 py-3">
                     No issues recorded
                   </div>
                 `
@@ -543,9 +519,9 @@ function renderDashboard() {
             </div>
 
             <!-- Card Footer -->
-            <div class="pt-1 border-t border-slate-100 flex items-center justify-between text-[10px] font-semibold text-slate-500 shrink-0">
+            <div class="pt-1.5 border-t border-slate-100 flex items-center justify-between text-[10px] font-semibold text-slate-500 shrink-0">
               <span>${metrics.total} ${metrics.total === 1 ? 'issue' : 'issues'}</span>
-              <span class="text-indigo-600 font-bold inline-flex items-center gap-0.5">
+              <span class="text-indigo-600 hover:text-indigo-700 font-bold inline-flex items-center gap-0.5">
                 <span>View Details</span>
                 <i data-lucide="chevron-right" class="w-3 h-3"></i>
               </span>
@@ -572,17 +548,19 @@ function renderDashboard() {
 }
 
 /**
- * Admin Login Modal
+ * User Login Modal
  */
 function openLoginModal() {
   const modal = document.getElementById('login-modal');
+  const userInput = document.getElementById('login-username');
   const passInput = document.getElementById('admin-password');
   const errEl = document.getElementById('login-error');
   if (errEl) errEl.classList.add('hidden');
+  if (userInput) userInput.value = '';
   if (passInput) passInput.value = '';
   modal?.classList.remove('hidden');
   modal?.classList.add('flex');
-  setTimeout(() => passInput?.focus(), 30);
+  setTimeout(() => userInput?.focus(), 30);
   if (window.lucide) window.lucide.createIcons();
 }
 
@@ -594,8 +572,10 @@ function closeLoginModal() {
 
 async function handleLoginSubmit(e) {
   e.preventDefault();
+  const userInput = document.getElementById('login-username');
   const passInput = document.getElementById('admin-password');
   const errEl = document.getElementById('login-error');
+  const username = (userInput?.value || '').trim();
   const password = passInput?.value || '';
 
   if (errEl) errEl.classList.add('hidden');
@@ -604,37 +584,26 @@ async function handleLoginSubmit(e) {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ username, password }),
     });
 
     if (res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setAdminSession(true, data.token || 'd1-session');
+      const data = await res.json();
+      setUserSession(true, data.token, data.user);
       closeLoginModal();
-      showToast('Admin authenticated');
+      showToast(`Welcome, ${data.user?.displayName || data.user?.username}`);
       await fetchInitialData();
       return;
     }
 
-    if (res.status === 401 || res.status === 403) {
-      errEl?.classList.remove('hidden');
-      return;
-    }
+    errEl?.classList.remove('hidden');
   } catch (_err) {
-    // Fallback check when Worker auth route is not yet deployed
-  }
-
-  if (password === ADMIN_PASSWORD_DEFAULT) {
-    setAdminSession(true, 'local-fmv-session');
-    closeLoginModal();
-    showToast('Admin mode enabled');
-  } else {
     errEl?.classList.remove('hidden');
   }
 }
 
 /**
- * Site Detail Modal (Read-only for viewers; full actions for admin)
+ * Site Detail Modal
  */
 function openSiteDetailModal(siteId) {
   state.activeSiteId = siteId;
@@ -683,7 +652,7 @@ function renderSiteDetailModal(siteId) {
 
   listEl.innerHTML = issues
     .map((item) => {
-      const adminButtons = state.isAdmin
+      const adminButtons = state.isAuthenticated
         ? `
           <div class="flex items-center gap-1">
             <button
@@ -707,7 +676,7 @@ function renderSiteDetailModal(siteId) {
         : '';
 
       return `
-        <div class="rounded-xl border border-slate-200 bg-white p-3.5 flex items-start justify-between gap-3">
+        <div class="rounded-xl border border-slate-200 bg-white p-3.5 flex items-start justify-between gap-3 shadow-2xs">
           <div class="flex items-start gap-2.5 min-w-0">
             <span
               class="mt-1.5 w-2.5 h-2.5 rounded-full shrink-0 ${getDotClass(item.dot)}"
@@ -723,7 +692,7 @@ function renderSiteDetailModal(siteId) {
             </div>
           </div>
           <div class="flex flex-col items-end gap-1.5 shrink-0">
-            <span class="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md tabular-nums">
+            <span class="text-[11px] font-semibold text-indigo-900 bg-indigo-50 border border-indigo-100 px-2.5 py-0.5 rounded-md tabular-nums">
               ${escapeHtml(formatDisplayDate(item.date))}
             </span>
             ${adminButtons}
@@ -735,7 +704,7 @@ function renderSiteDetailModal(siteId) {
 
   listEl.querySelectorAll('[data-edit-issue]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      if (!state.isAdmin) return openLoginModal();
+      if (!state.isAuthenticated) return openLoginModal();
       const issueId = btn.getAttribute('data-edit-issue');
       const target = issues.find((i) => i.id === issueId);
       if (target) openIssueModal(site.id, target);
@@ -744,7 +713,7 @@ function renderSiteDetailModal(siteId) {
 
   listEl.querySelectorAll('[data-delete-issue]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      if (!state.isAdmin) return openLoginModal();
+      if (!state.isAuthenticated) return openLoginModal();
       const issueId = btn.getAttribute('data-delete-issue');
       await handleDeleteIssue(site.id, issueId);
     });
@@ -754,10 +723,10 @@ function renderSiteDetailModal(siteId) {
 }
 
 /**
- * Add / Edit Site Modal (Admin only)
+ * Add / Edit Site Modal
  */
 function openSiteModal(existingSite = null) {
-  if (!state.isAdmin) return openLoginModal();
+  if (!state.isAuthenticated) return openLoginModal();
 
   document.getElementById('site-modal-title').textContent = existingSite ? 'Edit Site' : 'Add Site';
   document.getElementById('site-id-input').value = existingSite ? existingSite.id : '';
@@ -779,7 +748,7 @@ function closeSiteModal() {
 
 async function handleSiteFormSubmit(e) {
   e.preventDefault();
-  if (!state.isAdmin) return openLoginModal();
+  if (!state.isAuthenticated) return openLoginModal();
 
   const idVal = document.getElementById('site-id-input').value.trim();
   const name = document.getElementById('site-name-input').value.trim();
@@ -791,43 +760,21 @@ async function handleSiteFormSubmit(e) {
       const res = await fetch(`/api/sites/${encodeURIComponent(idVal)}`, {
         method: 'PUT',
         headers: getHeaders(true),
-        body: JSON.stringify({ name, subtitle, pic: subtitle }),
+        body: JSON.stringify({ name, subtitle, pic: subtitle || '-' }),
       });
-      if (res.ok) {
-        await fetchInitialData();
-      } else {
-        const s = state.sites.find((item) => item.id === idVal);
-        if (s) {
-          s.name = name;
-          s.subtitle = subtitle;
-        }
-      }
+      if (res.ok) await fetchInitialData();
       showToast('Site updated');
     } else {
-      const newId = `site-${Date.now()}`;
       const res = await fetch('/api/sites', {
         method: 'POST',
         headers: getHeaders(true),
-        body: JSON.stringify({ id: newId, name, subtitle, pic: subtitle }),
+        body: JSON.stringify({ name, subtitle, pic: subtitle || '-' }),
       });
-      if (res.ok) {
-        await fetchInitialData();
-      } else {
-        state.sites.push({ id: newId, name, subtitle, issues: [] });
-      }
+      if (res.ok) await fetchInitialData();
       showToast('Site added');
     }
   } catch (_err) {
-    if (idVal) {
-      const s = state.sites.find((item) => item.id === idVal);
-      if (s) {
-        s.name = name;
-        s.subtitle = subtitle;
-      }
-    } else {
-      state.sites.push({ id: `site-${Date.now()}`, name, subtitle, issues: [] });
-    }
-    showToast('Saved');
+    showToast('Error saving site');
   }
 
   closeSiteModal();
@@ -836,19 +783,20 @@ async function handleSiteFormSubmit(e) {
 }
 
 async function handleDeleteActiveSite() {
-  if (!state.isAdmin) return openLoginModal();
+  if (!state.isAuthenticated) return openLoginModal();
   const siteId = state.activeSiteId;
   if (!siteId) return;
 
-  state.sites = state.sites.filter((s) => s.id !== siteId);
-
   try {
-    await fetch(`/api/sites/${encodeURIComponent(siteId)}`, {
+    const res = await fetch(`/api/sites/${encodeURIComponent(siteId)}`, {
       method: 'DELETE',
       headers: getHeaders(false),
     });
+    if (res.ok) {
+      await fetchInitialData();
+    }
   } catch (_err) {
-    // Keep local state removal
+    // Ignore
   }
 
   closeSiteDetailModal();
@@ -857,10 +805,10 @@ async function handleDeleteActiveSite() {
 }
 
 /**
- * Add / Edit Issue & Action Modal (Admin only)
+ * Add / Edit Issue & Action Modal
  */
 function openIssueModal(siteId, existingIssue = null) {
-  if (!state.isAdmin) return openLoginModal();
+  if (!state.isAuthenticated) return openLoginModal();
 
   document.getElementById('issue-modal-title').textContent = existingIssue ? 'Edit Issue & Action' : 'Add Issue & Action';
   document.getElementById('issue-id-input').value = existingIssue ? existingIssue.id : '';
@@ -886,7 +834,7 @@ function closeIssueModal() {
 
 async function handleIssueFormSubmit(e) {
   e.preventDefault();
-  if (!state.isAdmin) return openLoginModal();
+  if (!state.isAuthenticated) return openLoginModal();
 
   const issueId = document.getElementById('issue-id-input').value.trim();
   const siteId = document.getElementById('issue-site-id-input').value.trim();
@@ -897,9 +845,6 @@ async function handleIssueFormSubmit(e) {
   const status = document.getElementById('issue-status-input').value;
 
   if (!siteId || !issue || !action || !date) return;
-
-  const site = state.sites.find((s) => s.id === siteId);
-  if (!site) return;
 
   try {
     if (issueId) {
@@ -919,20 +864,13 @@ async function handleIssueFormSubmit(e) {
           status,
         }),
       });
-      if (res.ok) {
-        await fetchInitialData();
-      } else {
-        const target = site.issues.find((i) => i.id === issueId);
-        if (target) Object.assign(target, { issue, action, date, dot, status });
-      }
+      if (res.ok) await fetchInitialData();
       showToast('Issue updated');
     } else {
-      const newId = `iss-${Date.now()}`;
       const res = await fetch(`/api/sites/${encodeURIComponent(siteId)}/issues`, {
         method: 'POST',
         headers: getHeaders(true),
         body: JSON.stringify({
-          id: newId,
           title: issue,
           action,
           severity: dot === 'red' ? 'critical' : dot === 'green' ? 'normal' : 'attention',
@@ -940,21 +878,11 @@ async function handleIssueFormSubmit(e) {
           resolved: status === 'resolved',
         }),
       });
-      if (res.ok) {
-        await fetchInitialData();
-      } else {
-        site.issues.unshift({ id: newId, siteId, issue, action, date, dot, status });
-      }
+      if (res.ok) await fetchInitialData();
       showToast('Issue added');
     }
   } catch (_err) {
-    if (issueId) {
-      const target = site.issues.find((i) => i.id === issueId);
-      if (target) Object.assign(target, { issue, action, date, dot, status });
-    } else {
-      site.issues.unshift({ id: `iss-${Date.now()}`, siteId, issue, action, date, dot, status });
-    }
-    showToast('Saved');
+    showToast('Error saving issue');
   }
 
   closeIssueModal();
@@ -963,18 +891,14 @@ async function handleIssueFormSubmit(e) {
 }
 
 async function handleDeleteIssue(siteId, issueId) {
-  const site = state.sites.find((s) => s.id === siteId);
-  if (!site) return;
-
-  site.issues = (site.issues || []).filter((i) => i.id !== issueId);
-
   try {
-    await fetch(`/api/issues/${encodeURIComponent(issueId)}`, {
+    const res = await fetch(`/api/issues/${encodeURIComponent(issueId)}`, {
       method: 'DELETE',
       headers: getHeaders(false),
     });
+    if (res.ok) await fetchInitialData();
   } catch (_err) {
-    // Keep local state update
+    // Ignore
   }
 
   renderDashboard();
@@ -998,13 +922,14 @@ function showToast(message) {
   const container = document.getElementById('toast-container');
   if (!container) return;
   const toast = document.createElement('div');
-  toast.className = 'bg-slate-900 text-white text-xs font-semibold px-3.5 py-2 rounded-xl shadow-lg border border-slate-700 transition-opacity duration-200';
+  toast.className =
+    'bg-gradient-to-r from-slate-900 to-indigo-950 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl border border-indigo-500/40 transition-opacity duration-200';
   toast.textContent = message;
   container.appendChild(toast);
   setTimeout(() => {
     toast.style.opacity = '0';
     setTimeout(() => toast.remove(), 220);
-  }, 2200);
+  }, 2400);
 }
 
 function escapeHtml(str) {

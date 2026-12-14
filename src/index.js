@@ -1,5 +1,7 @@
-const DEFAULT_ADMIN_PASS = "fmv";
-const TOKEN_TTL_MS = 1000 * 60 * 60 * 24; // 24 hours
+import { USERS } from "./users.js";
+
+const TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+const PUBLIC_USER_ID = "public";
 
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -25,35 +27,135 @@ async function signToken(payloadB64, secret) {
   return `${payloadB64}.${sigB64}`;
 }
 
-async function verifyToken(token, secret) {
-  if (!token || !token.includes(".")) return false;
+async function getAuthenticatedUser(request, env) {
+  const auth = request.headers.get("Authorization") || "";
+  if (!auth.startsWith("Bearer ")) return null;
+  const token = auth.slice(7).trim();
+  if (!token || !token.includes(".")) return null;
+
   const [payloadB64, sigB64] = token.split(".");
+  const secret = env.ADMIN_TOKEN_SECRET || "change-this-secret-in-production";
   const expected = await signToken(payloadB64, secret);
-  if (expected !== `${payloadB64}.${sigB64}`) return false;
+  if (expected !== `${payloadB64}.${sigB64}`) return null;
 
   try {
     const parsed = JSON.parse(atob(payloadB64));
-    return parsed.role === "admin" && Date.now() < parsed.exp;
+    if (!parsed.userId || Date.now() >= parsed.exp) return null;
+    const validUser = USERS.find((u) => u.id === parsed.userId);
+    if (!validUser) return null;
+    return {
+      userId: validUser.id,
+      username: validUser.username,
+      displayName: validUser.displayName || validUser.username,
+    };
   } catch {
-    return false;
+    return null;
   }
 }
 
-async function isAuthorized(request, env) {
-  const auth = request.headers.get("Authorization") || "";
-  if (!auth.startsWith("Bearer ")) return false;
-  const token = auth.slice(7).trim();
-  const secret = env.ADMIN_TOKEN_SECRET || "change-this-secret-in-production";
-  return verifyToken(token, secret);
+/**
+ * Clones the default 'public' sites and issues into a user's private workspace
+ * the first time they log in (if they have 0 sites).
+ */
+async function ensureUserSeeded(db, userId) {
+  if (!userId || userId === PUBLIC_USER_ID) return;
+
+  const existing = await db
+    .prepare("SELECT COUNT(*) as cnt FROM sites WHERE user_id = ?")
+    .bind(userId)
+    .first();
+
+  if ((existing?.cnt || 0) > 0) return;
+
+  const { results: templateSites } = await db
+    .prepare("SELECT * FROM sites WHERE user_id = ? ORDER BY sort_order ASC, created_at ASC")
+    .bind(PUBLIC_USER_ID)
+    .all();
+
+  if (!templateSites || templateSites.length === 0) return;
+
+  const { results: templateIssues } = await db
+    .prepare(
+      `SELECT i.* FROM issues i
+       INNER JOIN sites s ON i.site_id = s.id
+       WHERE s.user_id = ?
+       ORDER BY i.created_at ASC`
+    )
+    .bind(PUBLIC_USER_ID)
+    .all();
+
+  const issuesByOldSite = new Map();
+  for (const iss of templateIssues || []) {
+    const list = issuesByOldSite.get(iss.site_id) || [];
+    list.push(iss);
+    issuesByOldSite.set(iss.site_id, list);
+  }
+
+  const statements = [];
+  for (const site of templateSites) {
+    const newSiteId = `site-${userId}-${crypto.randomUUID()}`;
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO sites (id, user_id, name, pic, status, progress, sort_order, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          newSiteId,
+          userId,
+          site.name,
+          site.pic,
+          site.status,
+          site.progress,
+          site.sort_order,
+          site.created_at
+        )
+    );
+
+    const siteIssues = issuesByOldSite.get(site.id) || [];
+    for (const iss of siteIssues) {
+      const newIssueId = `iss-${userId}-${crypto.randomUUID()}`;
+      statements.push(
+        db
+          .prepare(
+            `INSERT INTO issues (id, site_id, title, action, severity, due_date, resolved, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            newIssueId,
+            newSiteId,
+            iss.title,
+            iss.action,
+            iss.severity,
+            iss.due_date,
+            iss.resolved,
+            iss.created_at
+          )
+      );
+    }
+  }
+
+  if (statements.length > 0) {
+    await db.batch(statements);
+  }
 }
 
-async function getBootstrapData(db) {
+async function getBootstrapData(db, userId) {
+  const targetUserId = userId || PUBLIC_USER_ID;
+
   const { results: siteRows } = await db
-    .prepare("SELECT * FROM sites ORDER BY sort_order ASC, created_at ASC")
+    .prepare("SELECT * FROM sites WHERE user_id = ? ORDER BY sort_order ASC, created_at ASC")
+    .bind(targetUserId)
     .all();
 
   const { results: issueRows } = await db
-    .prepare("SELECT * FROM issues ORDER BY created_at ASC")
+    .prepare(
+      `SELECT i.* FROM issues i
+       INNER JOIN sites s ON i.site_id = s.id
+       WHERE s.user_id = ?
+       ORDER BY i.created_at ASC`
+    )
+    .bind(targetUserId)
     .all();
 
   const issuesBySite = new Map();
@@ -100,37 +202,65 @@ export default {
     }
 
     try {
-      // Login endpoint
+      // Login endpoint (Username + Password from users.js)
       if (path === "/api/auth/login" && method === "POST") {
         const body = await request.json().catch(() => ({}));
-        const expectedPass = env.ADMIN_PASSWORD || DEFAULT_ADMIN_PASS;
-        if (body.password !== expectedPass) {
-          return jsonResponse({ error: "Invalid admin password" }, 401);
+        const usernameInput = String(body.username || "").trim().toLowerCase();
+        const passwordInput = String(body.password || "");
+
+        const matchedUser = USERS.find(
+          (u) => u.username.toLowerCase() === usernameInput && u.password === passwordInput
+        );
+
+        if (!matchedUser) {
+          return jsonResponse({ error: "Invalid username or password" }, 401);
         }
+
+        // Seed default sites & issues on first login if empty
+        await ensureUserSeeded(env.DB, matchedUser.id);
+
         const secret = env.ADMIN_TOKEN_SECRET || "change-this-secret-in-production";
         const payloadB64 = btoa(
-          JSON.stringify({ role: "admin", exp: Date.now() + TOKEN_TTL_MS })
+          JSON.stringify({
+            userId: matchedUser.id,
+            username: matchedUser.username,
+            exp: Date.now() + TOKEN_TTL_MS,
+          })
         );
         const token = await signToken(payloadB64, secret);
-        return jsonResponse({ token });
+
+        return jsonResponse({
+          token,
+          user: {
+            id: matchedUser.id,
+            username: matchedUser.username,
+            displayName: matchedUser.displayName || matchedUser.username,
+          },
+        });
       }
 
-      // Public read bootstrap
+      // Bootstrap data: returns private user data if logged in, or 'public' read-only data if visitor
       if (path === "/api/bootstrap" && method === "GET") {
-        const data = await getBootstrapData(env.DB);
-        return jsonResponse(data);
+        const authUser = await getAuthenticatedUser(request, env);
+        if (authUser) {
+          await ensureUserSeeded(env.DB, authUser.userId);
+          const data = await getBootstrapData(env.DB, authUser.userId);
+          return jsonResponse({ ...data, user: authUser });
+        }
+        const data = await getBootstrapData(env.DB, PUBLIC_USER_ID);
+        return jsonResponse({ ...data, user: null });
       }
 
-      // All write/mutation routes require admin token
-      const authed = await isAuthorized(request, env);
-      if (!authed) {
+      // All write/mutation routes require an authenticated user
+      const authUser = await getAuthenticatedUser(request, env);
+      if (!authUser) {
         return jsonResponse({ error: "Unauthorized" }, 401);
       }
 
-      // Create site
+      // Create site (scoped to authUser.userId)
       if (path === "/api/sites" && method === "POST") {
         const b = await request.json();
-        const id = b.id || `site-${crypto.randomUUID()}`;
+        const id = b.id || `site-${authUser.userId}-${crypto.randomUUID()}`;
         const name = String(b.name || "").trim();
         const pic = String(b.pic || b.subtitle || b.location || b.zone || "").trim();
         const status = ["on_track", "attention", "critical"].includes(b.status)
@@ -143,27 +273,38 @@ export default {
         }
 
         await env.DB.prepare(
-          `INSERT INTO sites (id, name, pic, status, progress, sort_order, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO sites (id, user_id, name, pic, status, progress, sort_order, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
         )
-          .bind(id, name, pic, status, progress, Date.now(), new Date().toISOString())
+          .bind(
+            id,
+            authUser.userId,
+            name,
+            pic,
+            status,
+            progress,
+            Date.now(),
+            new Date().toISOString()
+          )
           .run();
 
         return jsonResponse({ id, name, pic, status, progress, issues: [] }, 201);
       }
 
-      // Update or delete site
+      // Update or delete site (verified against authUser.userId)
       const siteMatch = path.match(/^\/api\/sites\/([^/]+)$/);
       if (siteMatch) {
         const siteId = decodeURIComponent(siteMatch[1]);
+        const current = await env.DB.prepare(
+          "SELECT * FROM sites WHERE id = ? AND user_id = ?"
+        )
+          .bind(siteId, authUser.userId)
+          .first();
+
+        if (!current) return jsonResponse({ error: "Site not found" }, 404);
 
         if (method === "PATCH" || method === "PUT") {
           const b = await request.json();
-          const current = await env.DB.prepare("SELECT * FROM sites WHERE id = ?")
-            .bind(siteId)
-            .first();
-          if (!current) return jsonResponse({ error: "Site not found" }, 404);
-
           const name = b.name !== undefined ? String(b.name).trim() : current.name;
           const pic =
             b.pic !== undefined
@@ -185,9 +326,9 @@ export default {
               : current.progress;
 
           await env.DB.prepare(
-            "UPDATE sites SET name = ?, pic = ?, status = ?, progress = ? WHERE id = ?"
+            "UPDATE sites SET name = ?, pic = ?, status = ?, progress = ? WHERE id = ? AND user_id = ?"
           )
-            .bind(name, pic, status, progress, siteId)
+            .bind(name, pic, status, progress, siteId, authUser.userId)
             .run();
 
           return jsonResponse({ ok: true });
@@ -195,17 +336,27 @@ export default {
 
         if (method === "DELETE") {
           await env.DB.prepare("DELETE FROM issues WHERE site_id = ?").bind(siteId).run();
-          await env.DB.prepare("DELETE FROM sites WHERE id = ?").bind(siteId).run();
+          await env.DB.prepare("DELETE FROM sites WHERE id = ? AND user_id = ?")
+            .bind(siteId, authUser.userId)
+            .run();
           return jsonResponse({ ok: true });
         }
       }
 
-      // Create issue under a site
+      // Create issue under a site (verified against authUser.userId)
       const siteIssuesMatch = path.match(/^\/api\/sites\/([^/]+)\/issues$/);
       if (siteIssuesMatch && method === "POST") {
         const siteId = decodeURIComponent(siteIssuesMatch[1]);
+        const siteOwner = await env.DB.prepare(
+          "SELECT id FROM sites WHERE id = ? AND user_id = ?"
+        )
+          .bind(siteId, authUser.userId)
+          .first();
+
+        if (!siteOwner) return jsonResponse({ error: "Site not found" }, 404);
+
         const b = await request.json();
-        const id = b.id || `iss-${crypto.randomUUID()}`;
+        const id = b.id || `iss-${authUser.userId}-${crypto.randomUUID()}`;
         const title = String(b.title || "").trim();
         const action = String(b.action || "").trim();
         const severity = ["critical", "attention", "normal"].includes(b.severity)
@@ -240,18 +391,22 @@ export default {
         );
       }
 
-      // Update or delete issue
+      // Update or delete issue (verified against authUser.userId via sites join)
       const issueMatch = path.match(/^\/api\/issues\/([^/]+)$/);
       if (issueMatch) {
         const issueId = decodeURIComponent(issueMatch[1]);
+        const current = await env.DB.prepare(
+          `SELECT i.* FROM issues i
+           INNER JOIN sites s ON i.site_id = s.id
+           WHERE i.id = ? AND s.user_id = ?`
+        )
+          .bind(issueId, authUser.userId)
+          .first();
+
+        if (!current) return jsonResponse({ error: "Issue not found" }, 404);
 
         if (method === "PATCH" || method === "PUT") {
           const b = await request.json();
-          const current = await env.DB.prepare("SELECT * FROM issues WHERE id = ?")
-            .bind(issueId)
-            .first();
-          if (!current) return jsonResponse({ error: "Issue not found" }, 404);
-
           const title =
             b.title !== undefined
               ? String(b.title).trim()
